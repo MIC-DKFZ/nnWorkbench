@@ -80,7 +80,8 @@ def trained_fold(command: Sequence[str], results_root: Path | None) -> tuple[Pat
     for folder in folders:
         fold_folder = folder / f"{trainer}__{plans}__{configuration}" / f"fold_{fold}"
         if fold_folder.is_dir() and (any(fold_folder.glob("training_log_*.txt"))
-                                     or any(fold_folder.glob("checkpoint_*.pth"))):
+                                     or any(fold_folder.glob("checkpoint_*.pth"))
+                                     or any(fold_folder.glob("checkpoint_*.safetensors"))):
             return fold_folder, parsed
     return None
 

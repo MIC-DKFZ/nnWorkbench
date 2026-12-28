@@ -72,6 +72,12 @@ def _is_file(path: Path) -> bool:
         return False
 
 
+def checkpoint_files(fold_path: Path, name: str) -> list[Path]:
+    """The files of a checkpoint, e.g. ``checkpoint_final``: .safetensors since nnU-Net 2.9, .pth before."""
+    paths = [fold_path / f"{name}{suffix}" for suffix in (".safetensors", ".pth")]
+    return [path for path in paths if _is_file(path)]
+
+
 def _modified(path: Path) -> float | None:
     try:
         return path.stat().st_mtime
@@ -547,7 +553,7 @@ def fold_info(fold_path: Path, now: float | None = None, ended: float | None = N
     fold ended; a log not written after that is no training (e.g. it failed at start)."""
     now = time.time() if now is None else now
     name = fold_path.name.removeprefix("fold_")
-    final = _is_file(fold_path / "checkpoint_final.pth")
+    final = checkpoint_files(fold_path, "checkpoint_final")
     latest = _latest_log(fold_path)
     log, log_time = latest if latest else (None, None)
     content = _log_tail(log) if log else ""
@@ -563,7 +569,7 @@ def fold_info(fold_path: Path, now: float | None = None, ended: float | None = N
     epochs_value = debug.get("num_epochs")
     total = int(epochs_value) if finite_number(epochs_value) is not None else _integer(epochs_value)
     if final:
-        status = "done" if log is not None or _is_file(fold_path / "checkpoint_best.pth") else "reduced"
+        status = "done" if log is not None or checkpoint_files(fold_path, "checkpoint_best") else "reduced"
     elif log_time is not None and abs(now - log_time) < _running_window(content) and not (
             ended is not None and log_time <= ended + 5):
         status = "training"  # a log far in the future (clock skew, copied files) is not a running training

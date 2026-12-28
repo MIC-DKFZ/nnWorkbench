@@ -48,12 +48,24 @@ class nnUNetDataLoaderBetterIgnoreSampling(nnUNetDataLoader):
     """
     def get_bbox(
         self,
-        data_shape: np.ndarray,
-        force_fg: bool,
-        class_locations: dict | None,
+        # nnU-Net passes these three by position, and 2.9 changed what they are. Each name lists both meanings, so
+        # that one method supports both versions without copying nnU-Net's generate_train_batch, which calls it.
+        identifier_or_shape: str | tuple[int, ...],
+        shape_or_force_fg: tuple[int, ...] | bool,
+        force_fg_or_locations: bool | dict | None,
         overwrite_class = None,
         verbose: bool = False,
     ):
+        if isinstance(identifier_or_shape, str):
+            # nnU-Net >= 2.9: (identifier, data_shape, force_fg), locations are looked up in the dataset. Draw one
+            # per class, in the class_locations format of older versions.
+            identifier, data_shape, force_fg = identifier_or_shape, shape_or_force_fg, force_fg_or_locations
+            stored = self._data.foreground_locations
+            class_locations = {key: np.array([[0, *stored.sample(identifier, key)]])
+                               for key in stored.eligible_classes(identifier)}
+        else:  # before: (data_shape, force_fg, class_locations)
+            data_shape, force_fg, class_locations = identifier_or_shape, shape_or_force_fg, force_fg_or_locations
+
         # Increase padding for images smaller than the requested patch, then
         # compute the valid lower and upper crop bounds.
         need_to_pad = self.need_to_pad.copy()

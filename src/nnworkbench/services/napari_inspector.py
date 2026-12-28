@@ -330,7 +330,8 @@ def _read_preprocessed_case(session_folder: Path, identifier: str) -> _CaseData:
     if not segmentation_path.is_file():
         raise ValueError(f"Preprocessed segmentation file not found: {segmentation_path}")
     dataset = nnUNetDatasetBlosc2(str(session_folder), identifiers=[identifier])
-    data, segmentation, _previous_stage_segmentation, _properties = dataset[identifier]
+    # (data, segmentation, previous stage) and, before nnU-Net 2.9, the case properties
+    data, segmentation = dataset[identifier][:2]
     data_array = np.asarray(data)
     if data_array.ndim < 3:
         raise ValueError(f"Unexpected preprocessed data shape for {data_path.name}: {data_array.shape}")

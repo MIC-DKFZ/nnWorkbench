@@ -80,12 +80,13 @@ def test_plans_overview_reads_configurations_and_outdated(tmp_path: Path) -> Non
     assert plans.outdated
 
 
-def test_fold_info_status_dice_and_models(tmp_path: Path) -> None:
+@pytest.mark.parametrize("suffix", [".pth", ".safetensors"])  # .safetensors: nnU-Net 2.9 and newer
+def test_fold_info_status_dice_and_models(tmp_path: Path, suffix: str) -> None:
     model = tmp_path / "nnUNetTrainer__nnUNetPlans__3d_fullres"
     done = model / "fold_0"; running = model / "fold_1"; stopped = model / "fold_2"
     for fold in (done, running, stopped):
         fold.mkdir(parents=True)
-    (done / "checkpoint_final.pth").touch(); (done / "checkpoint_best.pth").touch()
+    (done / f"checkpoint_final{suffix}").touch(); (done / f"checkpoint_best{suffix}").touch()
     (done / "validation").mkdir()
     (done / "validation" / "summary.json").write_text(json.dumps({"foreground_mean": {"Dice": 0.8}}), encoding="utf-8")
     log = "2026-01-01 10:00:00: Epoch 41 \n2026-01-01 10:00:01: Pseudo dice [np.float32(0.5), np.float32(0.7)] \n"

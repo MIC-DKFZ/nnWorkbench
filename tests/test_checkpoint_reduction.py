@@ -55,3 +55,21 @@ def test_reduce_model_for_sharing_requires_folds(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="No fold_"):
         reduce_model_for_sharing(model)
+
+
+def test_reduce_model_for_sharing_handles_safetensors_checkpoints(tmp_path: Path) -> None:
+    checkpoints = pytest.importorskip("nnunetv2.utilities.checkpoints", reason="needs nnU-Net 2.9")
+    fold = tmp_path / "nnUNetTrainerCustom__nnUNetPlans__3d_fullres" / "fold_0"; fold.mkdir(parents=True)
+    checkpoint = {"network_weights": {"bar": torch.ones(2)}, "optimizer_state": {"foo": torch.ones(3)},
+                  "grad_scaler_state": None, "trainer_name": "nnUNetTrainerCustom"}
+    for name in ("checkpoint_final", "checkpoint_best"):
+        checkpoints.save_checkpoint_file(checkpoint, str(fold / f"{name}.safetensors"))
+
+    reduce_model_for_sharing(fold.parent, reset_trainer_name=True)
+
+    final = fold / "checkpoint_final.safetensors"
+    saved = checkpoints.load_checkpoint_file(str(final))
+    assert set(saved) == {"network_weights", "trainer_name"} and saved["trainer_name"] == "nnUNetTrainer"
+    assert torch.equal(saved["network_weights"]["bar"], torch.ones(2))
+    assert checkpoints.read_checkpoint_metadata(str(final))["trainer_name"] == "nnUNetTrainer"
+    assert not (fold / "checkpoint_best.safetensors").exists()

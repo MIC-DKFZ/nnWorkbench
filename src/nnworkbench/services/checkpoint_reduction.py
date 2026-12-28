@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .dataset_contents import model_folds
+from .workflow_status import checkpoint_files
 
 DEFAULT_TRAINER_NAME = "nnUNetTrainer"
 
@@ -22,6 +23,18 @@ def reduce_checkpoint(checkpoint_path: Path | str, *, reset_trainer_name: bool =
     import torch
 
     path = Path(checkpoint_path)
+    if path.suffix == ".safetensors":  # only nnU-Net 2.9 and newer write and read these
+        from nnunetv2.utilities.checkpoints import (
+            load_checkpoint_file,
+            save_checkpoint_file,
+            without_training_state,
+        )
+
+        checkpoint = without_training_state(load_checkpoint_file(str(path)))
+        if reset_trainer_name:
+            checkpoint["trainer_name"] = DEFAULT_TRAINER_NAME
+        save_checkpoint_file(checkpoint, str(path))
+        return
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     checkpoint.pop("optimizer_state", None)
     if reset_trainer_name:
@@ -37,11 +50,9 @@ def reduction_plan(model_path: Path | str, *, reset_trainer_name: bool = False) 
         raise ValueError(f"No fold_* directories were found in {directory}.")
     actions: list[tuple[str, Path]] = []
     for fold in folds:
-        if (fold / "checkpoint_final.pth").is_file():
-            actions.append(("reduce" + (" and reset trainer name" if reset_trainer_name else ""),
-                            fold / "checkpoint_final.pth"))
-        if (fold / "checkpoint_best.pth").is_file():
-            actions.append(("delete", fold / "checkpoint_best.pth"))
+        reduce = "reduce" + (" and reset trainer name" if reset_trainer_name else "")
+        actions.extend((reduce, path) for path in checkpoint_files(fold, "checkpoint_final"))
+        actions.extend(("delete", path) for path in checkpoint_files(fold, "checkpoint_best"))
         if (fold / "validation").is_dir():
             actions.append(("delete folder", fold / "validation"))
     return actions
@@ -53,8 +64,8 @@ def reduce_model_for_sharing(
 ) -> list[Path]:
     """Strip every fold of a trained nnU-Net model folder down to inference-only files.
 
-    For each fold, ``checkpoint_final.pth`` has its optimizer state removed (and its
-    ``trainer_name`` reset when ``reset_trainer_name`` is set), while ``checkpoint_best.pth``
+    For each fold, ``checkpoint_final`` (.safetensors or .pth) has its optimizer state removed (and its
+    ``trainer_name`` reset when ``reset_trainer_name`` is set), while ``checkpoint_best``
     and the ``validation`` directory are deleted entirely. Returns the processed fold paths.
     """
     directory = Path(model_path)
